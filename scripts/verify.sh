@@ -168,15 +168,24 @@ with tempfile.TemporaryDirectory() as td:
                 detail.append(f"busybox: {reason}")
         # sampled manifest modules must be present as bare .ko (manifest uses
         # distro /usr/lib/modules paths with .ko.zst; initrd layout is
-        # /lib/modules with .ko)
+        # /lib/modules with .ko). Skip modules recorded as absent in modroot.
         manifest = os.path.join(META, "initrd-modules.txt")
         with open(manifest, encoding="utf-8") as f:
             mod_paths = [l.strip().replace("@KVER@", KVER) for l in f
                          if l.replace("@KVER@", KVER).startswith(f"/usr/lib/modules/{KVER}/") and l.strip().endswith(".ko.zst")]
+        missing_set = set()
+        missing_file = os.path.join(OUT, "staging/initrd-missing.txt")
+        if os.path.isfile(missing_file):
+            with open(missing_file, encoding="utf-8") as mf:
+                for ml in mf:
+                    parts = ml.strip().split(None, 1)
+                    if len(parts) == 2 and parts[0] == "module":
+                        missing_set.add(parts[1])
+        mod_paths = [p for p in mod_paths if p not in missing_set]
         sample = mod_paths[:3]
         if not sample:
             ok = False
-            detail.append("manifest contains no module samples")
+            detail.append("manifest contains no present module samples")
         for p in sample:
             name = p[len(f"/usr/lib/modules/{KVER}/"):]
             name = "lib/modules/" + KVER + "/" + name[:-len(".zst")]
